@@ -59,24 +59,27 @@ def init_db(retries: int = 10, delay: float = 3.0):
 
 class Usuario():
 
-    def __init__(self, user=None, cd_servidor=None):
+    def __init__(self, user=None, cd_servidor=None, atualizar_nome=True):
+        """`user.id` e `cd_servidor` são ids do Discord. O bot de outra plataforma passa
+        `atualizar_nome=False`: o nome do /rank continua sendo o do Discord."""
         self.user = user
         self.cd_user = str(user.id)
         self.cd_servidor = str(cd_servidor)
         self.doc_id = None
 
-        self.carregar()
+        self.carregar(atualizar_nome)
 
-    def carregar(self):
+    def carregar(self, atualizar_nome=True):
         """Garante que o usuário existe (upsert) e guarda o id da linha.
-        Atualiza o nome caso tenha mudado, sem zerar os contadores."""
+        Atualiza o nome caso tenha mudado (se `atualizar_nome`), sem zerar os contadores."""
+        novo_nome = 'EXCLUDED.nome' if atualizar_nome else 'COALESCE(usuarios.nome, EXCLUDED.nome)'
         with pool.connection() as conn:
             row = conn.execute(
-                """
+                f"""
                 INSERT INTO usuarios (cd_servidor, cd_user, nome)
                 VALUES (%s, %s, %s)
                 ON CONFLICT (cd_servidor, cd_user)
-                DO UPDATE SET nome = EXCLUDED.nome
+                DO UPDATE SET nome = {novo_nome}
                 RETURNING id
                 """,
                 (self.cd_servidor, self.cd_user, self.user.name),

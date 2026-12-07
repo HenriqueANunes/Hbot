@@ -9,6 +9,18 @@ brincadeiras internas. Persiste dados em PostgreSQL.
 
 ---
 
+## Estrutura do código
+
+O Hbot está sendo preparado para rodar também no Fluxer, com o mesmo banco. Por isso o código fica separado em:
+
+| Pasta | O que tem |
+|---|---|
+| [`BO/`](BO/) | Tudo que não depende de plataforma: banco e migrations, regras e textos da lista de presença, sorteio e prompt da mamada, Claude, versão. Não importa `discord`. |
+| [`hbot_discord/`](hbot_discord/) | O bot do Discord (`python -m hbot_discord`): `bot.py` (cliente, intents, sync dos slash commands) e um Cog por assunto em `cogs/` (`geral.py`, `presenca.py`), mais o envio da mamada (`mamada.py`). |
+| [`hbot_fluxer/`](hbot_fluxer/) | O bot do Fluxer (`python -m hbot_fluxer`), com a mesma divisão. Usa o fork [HenriqueANunes/fluxer.py](https://github.com/HenriqueANunes/fluxer.py) (branch `rework` + melhorias). O que faltar na biblioteca é feito lá, não aqui. |
+
+---
+
 ## Comandos
 
 São slash commands: digite `/` no chat e o Discord lista os comandos, com a descrição e os
@@ -18,7 +30,7 @@ erro (lista fechada, data inválida, fora do cargo…) aparecem só para quem ch
 | Comando | Parâmetros | O que faz |
 |---|---|---|
 | `/help` | — | Lista todos os comandos com uma breve explicação (num embed, só para quem chamou). |
-| `/version` | — | Mostra a versão atual do Hbot (string fixa no código, `HBOT_VERSION`). |
+| `/version` | — | Mostra a versão atual do Hbot (string fixa em `BO/versao.py`, `HBOT_VERSION`). |
 | `/del` | `quantidade` (1–500) | Apaga as últimas mensagens do canal e confirma só para quem chamou. Só aparece para quem tem **Gerenciar Mensagens**; o bot também precisa dessa permissão no canal. |
 | `/fbe` | `extensao` `[profundidade=100]` | Varre o histórico do canal (até `profundidade` mensagens, máx. 1000) e posta as URLs dos anexos cujo nome termina em `extensao`. Ex.: `/fbe extensao:pdf`. |
 | `/mamadas` | — | Mostra quantas "mamadas" **você** acumulou (contador de brincadeira, ver abaixo). |
@@ -74,14 +86,20 @@ resolveu ir, é só dar `/presente` depois que a lista abrir — se a votação 
 
 **Votação da ausência.** Cada `/ausente` abre uma **enquete do Discord** no canal da lista
 (✅ Aprovo / ❌ Não aprovo). Enquanto isso a ausência fica "em votação" (não leva lembrete nem falta).
-- Votam os membros do cargo, **menos quem pediu**; votos de fora do cargo são ignorados na contagem.
+A votação é **a mesma no Discord e no Fluxer** ([`BO/votacao.py`](BO/votacao.py)): pedida numa plataforma, o bot da
+outra abre a dela em até 1 minuto (enquete aqui, reações lá), e o resultado sai nas duas.
+- Votam os membros do cargo, **menos quem pediu**; votos de fora do cargo são ignorados na contagem. O cargo é a
+  **união das duas plataformas** (quem está no cargo do Discord ou do Fluxer), então lista, lembrete, faltas e
+  votantes saem iguais nos dois.
+- **Um voto por pessoa**: quem votou no Discord e no Fluxer conta uma vez, com o voto **mais recente**.
 - **Quem não vota conta a favor**: é reprovada se **metade ou mais** dos votantes votar ❌ (empate reprova).
 - A enquete encerra quando **todos os votantes votarem** ou no **fechamento da sessão** (23h do dia) —
   mesmo que o resultado já esteja decidido antes.
 - Aprovada → ausência. Reprovada com a lista aberta → a marcação some (ainda dá pra `/presente`);
   reprovada depois do fechamento → **falta**.
-- O bot precisa da permissão **Enviar Enquetes** no canal. Votações vencidas com o bot fora do ar são
-  apuradas quando ele volta (loop a cada 5 min).
+- O bot precisa da permissão **Enviar Enquetes** no canal. Votações vencidas com os bots fora do ar são
+  apuradas quando um deles volta (loop a cada minuto). Resultado decidido há mais de 12 h não é anunciado
+  por um bot que estava fora (para não despejar resultado velho).
 Se o bot estiver fora do ar no fechamento ou na premiação, ele faz em silêncio quando volta
 (só o fechamento do próprio dia).
 
@@ -93,9 +111,36 @@ Se o bot estiver fora do ar no fechamento ou na premiação, ele faz em silênci
 ## ⚠️ Comportamentos legados hardcoded
 
 Ficaram no código do bot antigo, com **IDs de usuário fixos**. Documentado aqui pra
-ficar visível — provavelmente vale limpar/revisar (`main.py`, `on_message`):
+ficar visível — provavelmente vale limpar/revisar (`hbot_discord/cogs/geral.py`, `on_message`):
 
 - Um usuário específico (ID `184405311681986560`) recebe `Bot lixo!` como resposta.
+
+---
+
+## Hbot no Fluxer
+
+O mesmo Hbot roda no [Fluxer](https://fluxer.com) (serviço `bot-fluxer` do compose), **no mesmo banco**: mamadas e
+presença somam com as do Discord. O Fluxer não tem slash commands, enquetes nem resposta efêmera, então:
+
+- Comandos com o prefixo **`h.`**: `h.help`, `h.version`, `h.del`, `h.fbe`, `h.mamadas`, `h.rank`, `h.presente`,
+  `h.ausente [quando] motivo` (ex.: `h.ausente qui viagem`), `h.lista`, `h.faltas [MM/AAAA]`,
+  `h.presenca_config #canal @cargo`.
+- **Votação da ausência por reação** 👍/👎 na mensagem do bot. É a mesma votação do Discord (mesmas regras, um voto por
+  pessoa somando as duas plataformas); quem reage 👍 e 👎 conta a favor.
+- Erros (fora do cargo, data inválida…) respondem e **somem em 15 s** junto com o comando, no lugar da resposta efêmera.
+- Avisos, lista, resultado das votações e **rei das faltas** saem nas duas plataformas com o mesmo texto e a mesma
+  frase do Claude (gerada por um bot e reaproveitada pelo outro). A mamada do rei é dada uma vez só.
+- Menções: cada bot menciona quem está na plataforma dele; quem só está na outra aparece pelo nome.
+
+### De-para (preencher à mão)
+Os ids gravados são sempre os do Discord. O bot do Fluxer traduz servidor e pessoa pelas tabelas de de-para
+([`BO/depara.py`](BO/depara.py)); quem não está cadastrado não conta presença nem mamada pelo Fluxer (o log do bot
+lista quem está no cargo e falta cadastrar, com o id).
+```sql
+INSERT INTO depara_servidores (plataforma, cd_externo, cd_servidor) VALUES ('fluxer', '<id servidor Fluxer>', '<id servidor Discord>');
+INSERT INTO depara_usuarios   (plataforma, cd_externo, cd_user)     VALUES ('fluxer', '<id pessoa Fluxer>',   '<id pessoa Discord>');
+```
+Depois, no Fluxer: `h.presenca_config #canal @cargo` (requer Gerenciar Servidor).
 
 ---
 
@@ -112,8 +157,14 @@ usuário **por servidor**:
 | `qtd_mamadas` | Contador de mamadas |
 
 Lista de presença: `presenca_config` (canal/cargo por servidor), `presencas` (um registro por
-usuário/servidor/dia, `status` = `presente` | `ausente` | `pendente` | `falta`, `motivo`, mensagem da enquete) e
-`presenca_premiacoes` (meses já premiados).
+usuário/servidor/dia, `status` = `presente` | `ausente` | `pendente` | `falta`, `motivo`, mensagem da enquete,
+`plataforma` onde foi marcado) e `presenca_premiacoes` (meses já premiados). As colunas da enquete em `presencas`
+não são mais usadas (desde a migration 0004 a votação fica em `votacoes`).
+
+Fluxer (ver acima): `depara_servidores`, `depara_usuarios` e `presenca_config_externa` (canal/cargo de lá).
+Sincronia entre as plataformas: `presenca_membros` (quem está no cargo em cada uma), `votacoes`, `votacao_mensagens`
+e `votacao_votos` (votação compartilhada), `anuncios` (o que já foi anunciado em cada plataforma) e `frases`
+(frase do Claude reaproveitada). `presenca_premiacoes` guarda também o rei das faltas de cada mês.
 
 ### Migrations
 O schema fica em arquivos `.sql` numerados em [`migrations/`](migrations/), aplicados em ordem quando
@@ -131,7 +182,7 @@ Conexão via variável de ambiente `DATABASE_URL`.
 
 - **Produção (homelab):** container Docker + PostgreSQL compartilhado, deploy contínuo
   via GitHub Actions. Passo a passo completo em [`DEPLOY.md`](DEPLOY.md).
-- **Variáveis de ambiente:** `TOKEN` (token do bot), `DATABASE_URL` e, opcional, `CLAUDE_CODE_OAUTH_TOKEN`. Ver [`.env.example`](.env.example).
+- **Variáveis de ambiente:** `TOKEN` (token do bot), `DATABASE_URL` e, opcional, `CLAUDE_CODE_OAUTH_TOKEN`. Fluxer: `COMPOSE_PROFILES=fluxer` e `FLUXER_TOKEN`. Ver [`.env.example`](.env.example).
 - **Intents privilegiados:** o bot precisa de **MESSAGE CONTENT** e **SERVER MEMBERS**
   ligados no [Discord Developer Portal](https://discord.com/developers/applications) —
   sem o Message Content, a mamada aleatória e o aviso do `prune` param de funcionar.
@@ -142,5 +193,10 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export TOKEN=seu_token
 export DATABASE_URL=postgresql://hbot:senha@localhost:5432/hbot
-python main.py
+python -m hbot_discord
+
+# Fluxer: a biblioteca vem do fork; para mexer nela junto, instale o clone local por cima
+pip install -e ../fluxer.py
+export FLUXER_TOKEN=token_do_fluxer
+python -m hbot_fluxer
 ```

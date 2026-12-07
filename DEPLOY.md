@@ -63,6 +63,8 @@ Copie `.env.example` para `.env` e preencha:
 | `TOKEN` | Token do bot (Discord Developer Portal → Bot). Guardar no Vaultwarden. |
 | `DATABASE_URL` | `postgresql://hbot:<senha>@postgres:5432/hbot` — host `postgres` é o nome do serviço na rede compartilhada. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | *Opcional.* Token da assinatura do Claude, para a mamadinha gerada na hora (`BO/claude.py`). Vazio = frase fixa. Guardar no Vaultwarden. |
+| `COMPOSE_PROFILES` | *Opcional.* `fluxer` liga o serviço `bot-fluxer` (Hbot no Fluxer). Sem isso, só o bot do Discord sobe. |
+| `FLUXER_TOKEN` | Com o perfil `fluxer`: token da aplicação Hbot no Fluxer (`<application_id>.<segredo>`, aparece uma vez só ao criar). Guardar no Vaultwarden. |
 
 ### Gerar o `CLAUDE_CODE_OAUTH_TOKEN` (uma vez)
 O login é interativo (abre o navegador), então rode em qualquer máquina com o
@@ -103,6 +105,21 @@ cd /home/hman/discord-bot/app
 git pull
 docker compose up -d --build
 ```
+
+## Hbot no Fluxer (opcional)
+1. Aplicação **Hbot** criada no Fluxer e instalada no servidor pelo link
+   `https://fluxer.com/api/v1/oauth2/authorize?client_id=<APP_ID>&scope=bot&permissions=261184`.
+2. No `.env` do servidor: `COMPOSE_PROFILES=fluxer` e `FLUXER_TOKEN=...`.
+3. `docker compose up -d --build` → `docker compose logs -f bot-fluxer` (deve mostrar "Logged in as ...").
+4. Cadastrar o de-para (servidor e pessoas, SQL no README) e rodar `h.presenca_config #canal @cargo` no Fluxer.
+
+Com os dois no ar, a votação das ausências é compartilhada: pedida numa plataforma, o outro bot abre a dele em até
+1 minuto, um voto por pessoa somando as duas, resultado anunciado nas duas. Sem o `bot-fluxer` (perfil desligado),
+o Discord segue sozinho como antes. A migration `0004` (aplicada quando o bot liga) leva as votações em andamento
+para o modelo novo; o rei das faltas de meses já premiados não é anunciado de novo no Fluxer.
+
+A biblioteca vem do fork `HenriqueANunes/fluxer.py`, fixada num commit no `requirements.txt`. Mudou o fork:
+commit + push lá, troque o commit no `requirements.txt` e faça o deploy normal.
 
 ## Backup do banco
 Como o Postgres é compartilhado, o backup deve cobrir todos os bancos de uma vez

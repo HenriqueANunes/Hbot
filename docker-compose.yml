@@ -1,4 +1,4 @@
-# Stack do Hbot (bot de Discord) para o homelab.
+# Stack do Hbot (bot de Discord e, com o perfil `fluxer`, bot do Fluxer) para o homelab.
 # O banco NÃO fica aqui: usa o Postgres compartilhado do homelab (stack `postgres`),
 # conectando pela rede Docker externa `postgres`. Ver DEPLOY.md.
 # Convenções: restart unless-stopped, segredos via .env (guardados no Vaultwarden).
@@ -11,6 +11,20 @@ services:
       # aponta pro Postgres compartilhado (host = nome do serviço na rede `postgres`)
       DATABASE_URL: ${DATABASE_URL:?defina DATABASE_URL no .env}
       # opcional: sem ele a mamadinha usa a frase fixa (ver BO/claude.py)
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    networks:
+      - postgres
+
+  # Hbot no Fluxer (python -m hbot_fluxer): mesma imagem, mesmo banco. Só sobe com o perfil `fluxer`
+  # (COMPOSE_PROFILES=fluxer no .env), para o deploy do Discord não depender do token do Fluxer.
+  bot-fluxer:
+    build: .
+    command: ["python", "-u", "-m", "hbot_fluxer"]
+    profiles: [fluxer]
+    restart: unless-stopped
+    environment:
+      FLUXER_TOKEN: ${FLUXER_TOKEN:-}  # obrigatório com o perfil `fluxer` (o bot recusa subir sem)
+      DATABASE_URL: ${DATABASE_URL:?defina DATABASE_URL no .env}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
     networks:
       - postgres
