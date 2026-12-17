@@ -108,7 +108,9 @@ docker compose up -d --build
 
 ## Hbot no Fluxer (opcional)
 1. Aplicação **Hbot** criada no Fluxer e instalada no servidor pelo link
-   `https://fluxer.com/api/v1/oauth2/authorize?client_id=<APP_ID>&scope=bot&permissions=261184`.
+   `https://fluxer.com/api/v1/oauth2/authorize?client_id=<APP_ID>&scope=bot&permissions=562949953682496`
+   (inclui enviar enquetes; o Hbot, instalado antes de o Fluxer ter enquetes, ganhou essa permissão junto com a de
+   enviar mensagens).
 2. No `.env` do servidor: `COMPOSE_PROFILES=fluxer` e `FLUXER_TOKEN=...`.
 3. `docker compose up -d --build` → `docker compose logs -f bot-fluxer` (deve mostrar "Logged in as ...").
 4. Cadastrar o de-para (servidor e pessoas, SQL no README) e rodar `h.presenca_config #canal @cargo` no Fluxer.

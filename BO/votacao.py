@@ -1,3 +1,5 @@
+import math
+
 from BO import presenca
 from BO.usuario import pool
 
@@ -5,7 +7,7 @@ from BO.usuario import pool
 Votação das ausências, compartilhada entre as plataformas (tabelas em migrations/0004_multiplataforma.sql).
 
 - Uma votação por pedido de ausência (`votacoes`). Enquanto aberta, a presença do dia fica 'pendente'.
-- Cada plataforma tem a sua mensagem da votação (`votacao_mensagens`): enquete no Discord, reações no Fluxer.
+- Cada plataforma tem a sua mensagem da votação (`votacao_mensagens`): uma enquete nativa em cada uma.
   O bot de cada plataforma abre a sua para as votações pedidas em outra.
 - Cada bot copia para `votacao_votos` os votos como estão na sua plataforma (`sincronizar_votos`). Por pessoa
   (id do Discord) vale o voto mais recente, em qualquer plataforma: quem votou nas duas conta uma vez.
@@ -17,6 +19,10 @@ Votação das ausências, compartilhada entre as plataformas (tabelas em migrati
 
 APROVA = 'aprova'
 REPROVA = 'reprova'
+
+# Respostas da enquete (iguais nas plataformas): (texto, emoji, voto)
+RESPOSTAS = (('Aprovo', '✅', APROVA), ('Não aprovo', '❌', REPROVA))
+VOTO_DA_RESPOSTA = {texto: voto for texto, _, voto in RESPOSTAS}
 
 _COLUNAS = ('id, cd_servidor, cd_user, nome, data, motivo, plataforma, resultado, lista_fechada, '
             'contra, votaram, votantes')
@@ -261,11 +267,23 @@ def cancelar(cd_servidor, cd_user, dia):
     return _votacao(row)
 
 
-def texto_votacao(nome_cargo_mencao, votacao, emojis):
-    """Texto fixo da mensagem da votação. `emojis` = como votar nesta plataforma (ex.: 'Reajam 👍 ou 👎')."""
+def pergunta_enquete(votacao):
+    """Pergunta da enquete (limite de 300 caracteres nas duas plataformas)."""
+    quando = presenca.formatar_dia(votacao['data'])
+    return f'{votacao["nome"]} vai faltar {quando}: "{votacao["motivo"]}". Aprovam?'[:300]
+
+
+def horas_enquete(votacao):
+    """Duração da enquete: até o fechamento da sessão, em horas inteiras (mín. 1h)."""
+    segundos = (presenca.fechamento_em(votacao['data']) - presenca.agora()).total_seconds()
+    return max(math.ceil(segundos / 3600), 1)
+
+
+def texto_votacao(nome_cargo_mencao, votacao):
+    """Texto fixo da mensagem da votação (a enquete vai junto)."""
     quando = presenca.formatar_dia(votacao['data'])
     return (f'🗳️ {nome_cargo_mencao} {votacao["nome"]} vai faltar {quando}: "{votacao["motivo"]}". Aprovam? '
-            f'{emojis} até {quando} às {presenca.FECHAMENTO.strftime("%Hh")}. '
+            f'Votem na enquete até {quando} às {presenca.FECHAMENTO.strftime("%Hh")}. '
             f'Quem não votar conta a favor (empate reprova). Vale um voto por pessoa, no Discord ou no Fluxer.')
 
 

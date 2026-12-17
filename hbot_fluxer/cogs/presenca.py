@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 import fluxer
 from fluxer.ext import commands, tasks
@@ -16,14 +17,10 @@ from hbot_fluxer.util import avisar, pessoa, pessoas_do_cargo
 Lista de presença no Fluxer. Regras, horários e banco em BO/presenca.py; os ids gravados são os do Discord
 (de-para), então presença marcada aqui conta igual à do Discord, e a lista sai igual nas duas plataformas.
 
-Sem enquete no Fluxer: a votação da ausência é por reação 👍/👎 na mensagem do bot. A votação é compartilhada
-com o Discord (BO/votacao.py): vale um voto por pessoa somando as duas plataformas (o mais recente), e o
-resultado é anunciado nas duas. Quem reage 👍 e 👎 aqui conta a favor.
+A votação da ausência é por enquete nativa, como no Discord, e é compartilhada com ele (BO/votacao.py): vale um
+voto por pessoa somando as duas plataformas (o mais recente), e o resultado é anunciado nas duas.
 """
 
-VOTO_APROVA = '👍'
-VOTO_REPROVA = '👎'
-COMO_VOTAR = f'Reajam {VOTO_APROVA} ou {VOTO_REPROVA}'
 P = PREFIXO
 
 
@@ -31,6 +28,15 @@ def _id(texto):
     """Id de uma menção (`<#123>`, `<@&123>`) ou de um número solto; None se não tiver."""
     achado = re.search(r'\d+', texto or '')
     return int(achado.group()) if achado else None
+
+
+def nova_enquete(votacao):
+    """Enquete do Fluxer que dura até o fechamento da sessão (horas inteiras, mín. 1h)."""
+    enquete = fluxer.Poll(question=BO.votacao.pergunta_enquete(votacao),
+                          duration=timedelta(hours=BO.votacao.horas_enquete(votacao)))
+    for texto, emoji, _ in BO.votacao.RESPOSTAS:
+        enquete.add_answer(text=texto, emoji=emoji)
+    return enquete
 
 
 def mencionar(membros):
@@ -154,7 +160,7 @@ class Presenca(commands.Cog):
     @commands.command(name='ausente')
     @commands.guild_only()
     async def ausente(self, ctx, *, texto: str):
-        """[quando] motivo — avisa que não vai; o cargo vota (aqui por reação, no Discord por enquete)."""
+        """[quando] motivo — avisa que não vai; o cargo vota por enquete (aqui e no Discord)."""
         checado = await self.checar(ctx)
         if not checado:
             return
@@ -190,7 +196,8 @@ class Presenca(commands.Cog):
         frase = await BO.presenca_mensagens.frase_votacao(quem.display_name, motivo)
         mensagem = await self.enviar_votacao(canal, cargo, votacao, frase)
         if mensagem is None:
-            await avisar(ctx, 'Não consegui abrir a votação (o bot precisa enviar mensagens e reagir no canal da lista).')
+            await avisar(ctx, 'Não consegui abrir a votação (o bot precisa da permissão de enviar enquetes no canal '
+                              'da lista).')
             return
         BO.votacao.abrir(cd_servidor, quem, dia, motivo, PLATAFORMA, canal.id, mensagem.id, frase)
         if canal.id != ctx.channel.id:
@@ -247,35 +254,40 @@ class Presenca(commands.Cog):
     # --- votação das ausências (compartilhada, ver BO/votacao.py) ---
 
     async def enviar_votacao(self, canal, cargo, votacao, frase):
-        """Manda a mensagem da votação com as reações para votar. None se não conseguiu."""
-        texto = BO.votacao.texto_votacao(cargo.mention, votacao, COMO_VOTAR)
+        """Manda a mensagem da votação com a enquete. None se não conseguiu."""
+        texto = BO.votacao.texto_votacao(cargo.mention, votacao)
         try:
-            mensagem = await canal.send(com_frase(frase, texto), allowed_mentions=fluxer.AllowedMentions(roles=[cargo]))
-            await mensagem.add_reaction(VOTO_APROVA)
-            await mensagem.add_reaction(VOTO_REPROVA)
+            return await canal.send(com_frase(frase, texto), poll=nova_enquete(votacao),
+                                    allowed_mentions=fluxer.AllowedMentions(roles=[cargo]))
         except fluxer.HTTPException as erro:
-            print(f'[Hbot] Erro ao abrir votação de ausência: {erro}')
+            print(f'[Hbot] Erro ao abrir a enquete da votação de ausência: {erro}')
             return None
-        return mensagem
 
-    async def sincronizar(self, votacao):
-        """Copia para o banco os votos (reações) daqui e decide a votação se todos já votaram."""
-        guild, _ = self.guild_do_servidor(votacao['cd_servidor'])
+    async def buscar_enquete(self, votacao):
+        """Mensagem da enquete daqui desta votação, ou None (sem mensagem aqui, canal sumiu ou apagada)."""
         ids = BO.votacao.mensagem(votacao['id'], PLATAFORMA)
         canal = ids and self.bot.get_channel(ids[0])
-        if canal is not None:
-            try:
-                mensagem = await canal.fetch_message(ids[1])
-            except fluxer.HTTPException:
-                mensagem = None  # apagada: sem votos daqui
-            reagiram = {VOTO_APROVA: set(), VOTO_REPROVA: set()}
-            for reacao in mensagem.reactions if mensagem else []:
-                if str(reacao.emoji) in reagiram:
-                    reagiram[str(reacao.emoji)] = {u.id async for u in reacao.users() if not u.bot}
-            discord_de = BO.depara.usuarios(PLATAFORMA, reagiram[VOTO_APROVA] | reagiram[VOTO_REPROVA])
-            # quem reagiu com os dois conta 👍
-            votos = {discord_de[i]: BO.votacao.REPROVA for i in reagiram[VOTO_REPROVA] if i in discord_de}
-            votos.update({discord_de[i]: BO.votacao.APROVA for i in reagiram[VOTO_APROVA] if i in discord_de})
+        if canal is None:
+            return None
+        try:
+            return await canal.fetch_message(ids[1])
+        except fluxer.HTTPException:
+            return None
+
+    async def sincronizar(self, votacao):
+        """Copia para o banco os votos da enquete daqui e decide a votação se todos já votaram."""
+        guild, _ = self.guild_do_servidor(votacao['cd_servidor'])
+        mensagem = await self.buscar_enquete(votacao)
+        if mensagem is not None and mensagem.poll is not None:
+            votaram = {}  # id do Fluxer → voto
+            for resposta in mensagem.poll.answers:
+                voto = BO.votacao.VOTO_DA_RESPOSTA.get(resposta.text)
+                if voto:
+                    async for usuario in resposta.voters():
+                        if not usuario.bot:
+                            votaram[usuario.id] = voto
+            discord_de = BO.depara.usuarios(PLATAFORMA, set(votaram))
+            votos = {discord_de[i]: voto for i, voto in votaram.items() if i in discord_de}
             BO.votacao.sincronizar_votos(votacao['id'], PLATAFORMA, votos)
         config = self.config(guild)
         if config:
@@ -284,20 +296,18 @@ class Presenca(commands.Cog):
         if BO.votacao.todos_votaram(votacao) and BO.votacao.decidir(votacao['id']):
             await self.anunciar_desfechos()
 
-    async def _reacao(self, payload):
-        if self.bot.user is not None and payload.user_id == self.bot.user.id:
-            return
+    async def _voto(self, payload):
         votacao = BO.votacao.por_mensagem(PLATAFORMA, payload.message_id)
         if votacao:
             await self.sincronizar(votacao)
 
     @commands.Cog.listener()
-    async def on_raw_reaction_add(self, payload):
-        await self._reacao(payload)
+    async def on_raw_poll_vote_add(self, payload):
+        await self._voto(payload)
 
     @commands.Cog.listener()
-    async def on_raw_reaction_remove(self, payload):
-        await self._reacao(payload)
+    async def on_raw_poll_vote_remove(self, payload):
+        await self._voto(payload)
 
     async def abrir_votacoes_de_fora(self):
         """Abre aqui a votação das ausências pedidas no Discord."""
@@ -321,13 +331,24 @@ class Presenca(commands.Cog):
                 await self.sincronizar(votacao)  # últimos votos daqui (decide se todos votaram)
                 BO.votacao.decidir(votacao['id'])  # senão, decide pelo prazo (no-op se já decidida)
 
+    async def encerrar_enquete(self, votacao):
+        mensagem = await self.buscar_enquete(votacao)
+        if mensagem is not None and mensagem.poll is not None and not mensagem.poll.is_finalized():
+            try:
+                await mensagem.end_poll()
+            except fluxer.HTTPException:
+                pass  # já encerrada (ex.: venceu o prazo ao mesmo tempo)
+
     async def anunciar_desfecho(self, votacao, avisar=True):
-        """Anuncia aqui o resultado (o mesmo do Discord). Uma vez por votação."""
+        """Encerra a enquete daqui e anuncia o resultado (o mesmo do Discord). Uma vez por votação."""
         guild, configurado = self.guild_do_servidor(votacao['cd_servidor'])
         config = self.config(guild)
         if configurado and not config:
             return  # servidor ainda não disponível: tenta de novo na próxima sincronização
-        if not BO.anuncios.reivindicar('votacao', votacao['id'], PLATAFORMA) or not (avisar and config):
+        if not BO.anuncios.reivindicar('votacao', votacao['id'], PLATAFORMA):
+            return
+        await self.encerrar_enquete(votacao)
+        if not (avisar and config):
             return
         _, canal, _ = config
         mencoes, ids = mencionar([BO.presenca.Membro(votacao['cd_user'], votacao['nome'])])

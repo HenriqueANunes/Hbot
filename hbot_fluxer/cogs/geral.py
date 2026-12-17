@@ -50,7 +50,7 @@ class Geral(commands.Cog):
             f'`{p}rank` — ranking de mamadas.',
             f'`{p}presente` — marca presença na sessão de hoje (segunda e quinta, das {abertura} às {fechamento}).',
             f'`{p}ausente [quando] motivo` — avisa que não vai. Sem `quando`, vale a próxima sessão; com antecedência: '
-            f'`seg`, `qui` ou `DD/MM` (ex.: `{p}ausente qui viagem`). O cargo vota reagindo 👍/👎 até o fechamento: '
+            f'`seg`, `qui` ou `DD/MM` (ex.: `{p}ausente qui viagem`). O cargo vota na enquete até o fechamento: '
             f'quem não vota conta a favor; com metade ou mais contra, a ausência é cancelada (vira falta se a lista '
             f'já fechou).',
             f'`{p}lista` — quem já marcou presença/ausência na sessão de hoje (ou na próxima) e quem falta.',

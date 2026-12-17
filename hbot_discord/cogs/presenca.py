@@ -1,4 +1,3 @@
-import math
 import traceback
 from datetime import timedelta
 
@@ -19,9 +18,6 @@ duas plataformas somam (um por pessoa), e o resultado sai igual nas duas.
 """
 
 PLATAFORMA = 'discord'
-VOTO_APROVA = 'Aprovo'
-VOTO_REPROVA = 'Não aprovo'
-VOTOS = {VOTO_APROVA: BO.votacao.APROVA, VOTO_REPROVA: BO.votacao.REPROVA}
 
 
 def get_cargo_presenca(guild):
@@ -99,12 +95,10 @@ async def encerrar_enquete(guild, cd_canal, cd_enquete):
 
 def nova_enquete(votacao):
     """Enquete do Discord que dura até o fechamento da sessão (horas inteiras, mín. 1h)."""
-    horas = math.ceil((BO.presenca.fechamento_em(votacao['data']) - BO.presenca.agora()).total_seconds() / 3600)
-    quando = BO.presenca.formatar_dia(votacao['data'])
-    enquete = discord.Poll(question=f'{votacao["nome"]} vai faltar {quando}: "{votacao["motivo"]}". Aprovam?'[:300],
-                           duration=timedelta(hours=max(horas, 1)))
-    enquete.add_answer(text=VOTO_APROVA, emoji='✅')
-    enquete.add_answer(text=VOTO_REPROVA, emoji='❌')
+    enquete = discord.Poll(question=BO.votacao.pergunta_enquete(votacao),
+                           duration=timedelta(hours=BO.votacao.horas_enquete(votacao)))
+    for texto, emoji, _ in BO.votacao.RESPOSTAS:
+        enquete.add_answer(text=texto, emoji=emoji)
     return enquete
 
 
@@ -194,7 +188,7 @@ class Presenca(commands.Cog):
         await interaction.response.defer()
         votacao = {'nome': interaction.user.display_name, 'data': dia, 'motivo': motivo}
         frase = await BO.presenca_mensagens.frase_votacao(interaction.user.display_name, motivo)
-        texto = BO.votacao.texto_votacao(cargo.mention, votacao, 'Votem na enquete')
+        texto = BO.votacao.texto_votacao(cargo.mention, votacao)
         try:
             mensagem = await canal.send(com_frase(frase, texto), poll=nova_enquete(votacao),
                                         allowed_mentions=discord.AllowedMentions(everyone=False, users=False,
@@ -274,8 +268,8 @@ class Presenca(commands.Cog):
             votos = {}
             for resposta in mensagem.poll.answers:
                 async for usuario in resposta.voters():
-                    if not usuario.bot and resposta.text in VOTOS:
-                        votos[usuario.id] = VOTOS[resposta.text]
+                    if not usuario.bot and resposta.text in BO.votacao.VOTO_DA_RESPOSTA:
+                        votos[usuario.id] = BO.votacao.VOTO_DA_RESPOSTA[resposta.text]
             BO.votacao.sincronizar_votos(votacao['id'], PLATAFORMA, votos)
         config = get_cargo_presenca(guild)
         if config:
@@ -305,7 +299,7 @@ class Presenca(commands.Cog):
             canal, cargo = config
             frase = await BO.anuncios.frase(f'votacao:{votacao["id"]}', lambda: BO.presenca_mensagens.frase_votacao(
                 votacao['nome'], votacao['motivo']))
-            texto = BO.votacao.texto_votacao(cargo.mention, votacao, 'Votem na enquete')
+            texto = BO.votacao.texto_votacao(cargo.mention, votacao)
             try:
                 mensagem = await canal.send(com_frase(frase, texto), poll=nova_enquete(votacao),
                                             allowed_mentions=discord.AllowedMentions(everyone=False, users=False,

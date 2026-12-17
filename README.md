@@ -120,13 +120,13 @@ ficar visível — provavelmente vale limpar/revisar (`hbot_discord/cogs/geral.p
 ## Hbot no Fluxer
 
 O mesmo Hbot roda no [Fluxer](https://fluxer.com) (serviço `bot-fluxer` do compose), **no mesmo banco**: mamadas e
-presença somam com as do Discord. O Fluxer não tem slash commands, enquetes nem resposta efêmera, então:
+presença somam com as do Discord. O Fluxer não tem slash commands nem resposta efêmera, então:
 
 - Comandos com o prefixo **`h.`**: `h.help`, `h.version`, `h.del`, `h.fbe`, `h.mamadas`, `h.rank`, `h.presente`,
   `h.ausente [quando] motivo` (ex.: `h.ausente qui viagem`), `h.lista`, `h.faltas [MM/AAAA]`,
   `h.presenca_config #canal @cargo`.
-- **Votação da ausência por reação** 👍/👎 na mensagem do bot. É a mesma votação do Discord (mesmas regras, um voto por
-  pessoa somando as duas plataformas); quem reage 👍 e 👎 conta a favor.
+- **Votação da ausência por enquete**, como no Discord. É a mesma votação (mesmas regras, um voto por pessoa somando as
+  duas plataformas). O bot precisa da permissão de enviar enquetes no canal da lista.
 - Erros (fora do cargo, data inválida…) respondem e **somem em 15 s** junto com o comando, no lugar da resposta efêmera.
 - Avisos, lista, resultado das votações e **rei das faltas** saem nas duas plataformas com o mesmo texto e a mesma
   frase do Claude (gerada por um bot e reaproveitada pelo outro). A mamada do rei é dada uma vez só.

@@ -15,7 +15,7 @@ Fluxo de um dia de sessão (horários abaixo, fuso de São Paulo):
 `/presente` só vale entre a ABERTURA e o FECHAMENTO. `/ausente` também pode ser
 marcado com antecedência para qualquer sessão futura (ver ler_data()).
 
-Ausência passa por votação (BO/votacao.py; enquete no Discord, reações no Fluxer) e a
+Ausência passa por votação (BO/votacao.py; enquete no Discord e no Fluxer) e a
 ausência fica `pendente` até ela acabar — quando todos os votantes (cargo, menos quem
 pediu) votarem ou no FECHAMENTO da sessão. Quem não vota conta a favor: é reprovada
 se metade ou mais dos votantes votar contra (empate reprova). Reprovada com a lista ainda aberta, a
